@@ -15,8 +15,9 @@ GNU Wget 1.25.0. The options are those of the GNU manual
 
 ## Requirements
 
-- AROS x86_64 ABIv1 (mainline; checked on nightly 2026-12-08) or an AROS x86_64 ABIv11
-  distribution (checked on AROS One). A program built for one does not run on the other.
+- AROS x86_64 ABIv1 (mainline; checked on nightly 2026-12-08), AROS on the Raspberry Pi
+  (AArch64 ABIv1; checked on nightly 2026-12-07) or an AROS x86_64 ABIv11 distribution
+  (checked on AROS One). A program built for one does not run on the others.
 - A running network (`bsdsocket.library`).
 - For HTTPS: the system's CA certificates in `ENV:SYS/Certificates/ca-bundle.crt`,
   which both systems install.

@@ -11,7 +11,7 @@ updated: 2026-12-09
 |---|---|---|
 | AROS x86_64 ABIv1 (mainline) | GCC 10.5, SDK of nightly 2026-12-08 with contrib (OpenSSL 4.0.1, zlib) | builds; download checks run on nightly 2026-12-08 |
 | AROS x86_64 ABIv11 | GCC 10.5, SDK 2026.09 (OpenSSL 1.1.0h, zlib) | builds; download checks run on AROS One |
-| AROS Raspberry Pi AArch64 ABIv1 | clang (aarch64-aros-clang), SDK of nightly 2026-12-07 with contrib (OpenSSL 4.0.1, zlib) | builds; not run |
+| AROS Raspberry Pi AArch64 ABIv1 | clang (aarch64-aros-clang), SDK of nightly 2026-12-07 with contrib (OpenSSL 4.0.1, zlib) | builds; download checks run on nightly 2026-12-07 |
 
 ## Setup and commands
 
