@@ -1,18 +1,14 @@
 # Workflow scripts
 
-Implement stack-specific setup/build/test entry points here when the tools are
-selected; no commands or environment loader are supplied by this structural template.
+| Script | Use |
+|---|---|
+| `env.sh` | sourced by the others: finds the repository and reads `local.env` |
+| `bootstrap.sh [id]` | fetch the pinned source, create `work/<id>`, apply the patch series |
+| `build.sh v1\|abiv11 [configure\|make]` | configure and build `work/wget` for one ABI |
+| `save-patches.sh <id>` | export the commits of `work/<id>` as `patches/<id>/` and `series` |
 
-For a shell workflow, `env.sh` is a versioned mechanism that discovers the project
-and local configuration, validates settings, and exports the required values.
-`../local.env.example` documents its interface; the user copies it to ignored
-`../local.env` for actual machine paths. Do not alter the example to store local values.
+`../local.env.example` documents the settings; copy it to the ignored `../local.env`.
+Values already set in the environment win over the file; values starting with `./` or
+`../` resolve from the directory of `local.env`. The scripts need bash.
 
-Preserve explicit environment overrides: environment > local file > portable defaults.
-A naive unconditional sourcing of assignments can overwrite overrides; the implemented
-loader must preserve the documented precedence. Resolve relative values against the
-directory containing the configuration file. Check invocation from a different cwd
-and paths containing spaces. Name the supported shells and provide stack equivalents
-for other hosts where needed. Git ignore status is not a deletion policy.
-
-Document actual commands and configuration keys in [development](../docs/development.md).
+Commands and requirements: [development](../docs/development.md).

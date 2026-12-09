@@ -4,6 +4,7 @@
 /target/
 /node_modules/
 /deps/
+/local.env
 
 # Local copies in the optional upstream-patches workflow.
 /upstream/

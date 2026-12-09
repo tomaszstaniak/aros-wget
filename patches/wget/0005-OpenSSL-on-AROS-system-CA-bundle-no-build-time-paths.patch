@@ -1,0 +1,127 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:57 +0100
+Subject: [PATCH] OpenSSL on AROS: system CA bundle, no build-time paths,
+ OpenSSL 4
+
+Title: OpenSSL on AROS: system CA bundle, no build-time paths, OpenSSL 4
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-09
+Requires: 0001
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline, OpenSSL 4.0.1) and ABIv11 (OpenSSL 1.1.0h)
+
+Problem:
+  The OpenSSL directory compiled into the AROS libraries is a path of their
+  build (/Developer/etc/ssl, /Development/etc/ssl): loading the default
+  configuration or verify paths asks for that volume in a requester and
+  finds no certificates. OpenSSL 4.0 has no SSLv3_client_method().
+Solution:
+  No default configuration and no default verify paths on AROS (from
+  retrofaza's Wget 1.20.3 port, commit e3504813). New: the system's CA file
+  ENV:SYS/Certificates/ca-bundle.crt is loaded unless --ca-certificate or
+  --ca-directory is given, so servers are verified without options. The
+  SSLv3 method is used only before OpenSSL 4.0.
+  The handshake and reads with a timeout switch the socket to non-blocking
+  with fcntl() or ioctl(), which do not reach sockets on ABIv11 (every HTTPS
+  connection failed there with "Unable to establish SSL connection"): AROS
+  uses IoctlSocket().
+Validation:
+  Mainline nightly 20261208, 2026-12-09: ftp.gnu.org verified; expired,
+  wrong-host and self-signed certificates of badssl.com refused (exit 5);
+  a wrong --ca-certificate refused; --no-check-certificate accepted.
+  The same checks except the wrong CA file on an ABIv11 system (AROS One).
+Removal:
+  The SSLv3 guard when upstream has it; the rest is permanent for AROS.
+---
+ src/openssl.c | 46 +++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 43 insertions(+), 3 deletions(-)
+
+diff --git a/src/openssl.c b/src/openssl.c
+index a970875..4a385a8 100644
+--- a/src/openssl.c
++++ b/src/openssl.c
+@@ -170,6 +170,10 @@ key_type_to_ssl_type (enum keyfile_type type)
+ /* SSL has been initialized */
+ static int ssl_true_initialized = 0;
+ 
++#if defined __AROS__
++# define AROS_CA_BUNDLE "ENV:SYS/Certificates/ca-bundle.crt"
++#endif
++
+ /* Create an SSL Context and set default paths etc.  Called the first
+    time an HTTP download is attempted.
+ 
+@@ -188,7 +192,14 @@ ssl_init (void)
+ #if OPENSSL_VERSION_NUMBER >= 0x00907000
+   if (ssl_true_initialized == 0)
+     {
+-#if !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
++#if defined __AROS__
++      /* The OpenSSL directory compiled into the AROS libraries is a path
++         of the build (/Developer/etc/ssl or /Development/etc/ssl), which
++         posixc resolves to a volume that an installed system need not
++         have: reading the default configuration would ask for it in a
++         requester.  */
++      OPENSSL_init_ssl (OPENSSL_INIT_NO_LOAD_CONFIG | OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
++#elif !defined(LIBRESSL_VERSION_NUMBER) && (OPENSSL_VERSION_NUMBER >= 0x10100000L)
+       OPENSSL_init_ssl (OPENSSL_INIT_LOAD_CONFIG | OPENSSL_INIT_ENGINE_ALL_BUILTIN, NULL);
+ #else
+       OPENSSL_config (NULL);
+@@ -226,7 +237,8 @@ ssl_init (void)
+       break;
+ 
+     case secure_protocol_sslv3:
+-#ifndef OPENSSL_NO_SSL3_METHOD
++/* OpenSSL 4.0 removed SSLv3 and its method functions.  */
++#if !defined OPENSSL_NO_SSL3_METHOD && OPENSSL_VERSION_NUMBER < 0x40000000L
+       meth = SSLv3_client_method ();
+ #endif
+       break;
+@@ -342,7 +354,17 @@ ssl_init (void)
+       goto error;
+     }
+ 
++#if defined __AROS__
++  /* The default verify paths are below the same build directory (see
++     ssl_init).  The system keeps its CA certificates in
++     ENV:SYS/Certificates/ca-bundle.crt: use that file unless the user
++     named a file or a directory.  */
++  if (!opt.ca_cert && !opt.ca_directory
++      && file_exists_p (AROS_CA_BUNDLE, NULL))
++    SSL_CTX_load_verify_locations (ssl_ctx, AROS_CA_BUNDLE, NULL);
++#else
+   SSL_CTX_set_default_verify_paths (ssl_ctx);
++#endif
+   SSL_CTX_load_verify_locations (ssl_ctx, opt.ca_cert, opt.ca_directory);
+ 
+ #ifdef X509_V_FLAG_PARTIAL_CHAIN
+@@ -542,7 +564,25 @@ openssl_read_peek (int fd, char *buf, int bufsize, void *arg, double timeout, ss
+ 
+ #else /* OPENSSL_RUN_WITHTIMEOUT */
+ 
+-#ifdef F_GETFL
++#if defined __AROS__
++/* Sockets are bsdsocket.library descriptors: posixc fcntl() and ioctl()
++   reach them only on systems with fd.library, IoctlSocket() everywhere.  */
++#include <sys/ioctl.h>
++#include <proto/bsdsocket.h>
++#define NONBLOCK_DECL
++#define FD_SET_NONBLOCKED(_fd) \
++  {\
++    long one = 1;\
++    if (IoctlSocket (_fd, FIONBIO, (char *) &one) < 0)\
++      return -1;\
++  }
++#define FD_SET_BLOCKED(_fd)  \
++  {\
++    long zero = 0;\
++    if (IoctlSocket (_fd, FIONBIO, (char *) &zero) < 0)\
++      return -1;\
++  }
++#elif defined F_GETFL
+ #define NONBLOCK_DECL int flags = 0;
+ #define FD_SET_NONBLOCKED(_fd) \
+   flags = fcntl (_fd, F_GETFL, 0); \

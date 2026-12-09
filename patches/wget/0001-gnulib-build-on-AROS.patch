@@ -1,0 +1,194 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:57 +0100
+Subject: [PATCH] gnulib: build on AROS
+
+Title: gnulib: build on AROS
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-09
+Requires: none
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline) and ABIv11
+
+Problem:
+  gnulib has no AROS branches: fpurge.c, freading.c and getprogname.c stop
+  with #error; <defines/bsdsocket.h> defines getdtablesize as a macro that
+  clashes with the declaration in unistd.h; spawni.c needs fork(); on ABIv11
+  pselect.c finds neither NULL nor select(), mktime.c needs tzset(), and
+  <assert.h> defines assert only on its first inclusion, so the re-inclusion
+  trick in config.h leaves assert undefined.
+Solution:
+  AROS branches in those files. freading() answers 0 because the FILE layout
+  differs between ABIv1 and ABIv11; the callers then use the C library's own
+  fflush(). __spawni() returns ENOSYS. config.h.in drops the include guards of
+  the AROS <assert.h> before including it again.
+  The getprogname, getdtablesize and fpurge changes follow retrofaza's Wget
+  1.20.3 port for ABIv11 (github.com/retrofaza/contrib, branch wget-1.20.3,
+  commit e3504813).
+Validation:
+  Built with GCC 10.5 against the SDK of mainline nightly 20261208 and the
+  ABIv11 SDK 2026.09; both builds ran the download checks, on mainline nightly
+  20261208 and on an ABIv11 system (AROS One), 2026-12-09.
+Removal:
+  When gnulib has AROS support upstream.
+---
+ lib/fpurge.c      |  2 ++
+ lib/freading.c    |  5 +++++
+ lib/getprogname.c | 11 +++++++++++
+ lib/mktime.c      |  3 +++
+ lib/pselect.c     |  6 ++++++
+ lib/spawni.c      | 14 +++++++++++++-
+ lib/unistd.in.h   |  6 ++++++
+ src/config.h.in   |  6 ++++++
+ 8 files changed, 52 insertions(+), 1 deletion(-)
+
+diff --git a/lib/fpurge.c b/lib/fpurge.c
+index 52a3dce..b90f6b9 100644
+--- a/lib/fpurge.c
++++ b/lib/fpurge.c
+@@ -142,6 +142,8 @@ fpurge (FILE *fp)
+ # elif defined EPLAN9               /* Plan9 */
+   fp->rp = fp->wp = fp->lp = fp->buf;
+   return 0;
++# elif defined __AROS__             /* AROS: no access to the buffers of a FILE */
++  return 0;
+ # else
+ #  error "Please port gnulib fpurge.c to your platform! Look at the definitions of fflush, setvbuf and ungetc on your system, then report this to bug-gnulib."
+ # endif
+diff --git a/lib/freading.c b/lib/freading.c
+index c80d9aa..61eb3af 100644
+--- a/lib/freading.c
++++ b/lib/freading.c
+@@ -68,6 +68,11 @@ freading (FILE *fp)
+   if (fp->state == 0 /* CLOSED */ || fp->state == 4 /* WR */)
+     return 0;
+   return (fp->state == 3 /* RD */ && (fp->bufl == 0 || fp->rp < fp->wp));
++# elif defined __AROS__               /* AROS */
++  /* The FILE layout differs between AROS systems (ABIv1, ABIv11) and its
++     flags do not record the last operation.  Answering "not reading"
++     makes the callers (fflush) use the C library's own function.  */
++  return 0;
+ # else
+ #  error "Please port gnulib freading.c to your platform!"
+ # endif
+diff --git a/lib/getprogname.c b/lib/getprogname.c
+index 392a9a2..2ae03aa 100644
+--- a/lib/getprogname.c
++++ b/lib/getprogname.c
+@@ -55,6 +55,12 @@
+ # include <string.h>
+ #endif
+ 
++#ifdef __AROS__
++# include <proto/dos.h>
++# include <dos/dos.h>
++# include <string.h>
++#endif
++
+ #include "basename-lgpl.h"
+ 
+ #ifndef HAVE_GETPROGNAME  /* not Mac OS X, FreeBSD, NetBSD, OpenBSD >= 5.4, Solaris >= 11, Cygwin, Android API level >= 21 */
+@@ -297,6 +303,11 @@ getprogname (void)
+       close (fd);
+     }
+   return "?";
++# elif defined __AROS__                                        /* AROS */
++  static char progname[256];
++  if (GetProgramName (progname, sizeof (progname)))
++    return progname;
++  return NULL;
+ # else
+ #  error "getprogname module not ported to this OS"
+ # endif
+diff --git a/lib/mktime.c b/lib/mktime.c
+index 7f07abb..5f17990 100644
+--- a/lib/mktime.c
++++ b/lib/mktime.c
+@@ -94,6 +94,9 @@ my_tzset (void)
+   const char *tz = getenv ("TZ");
+   if (tz != NULL && strchr (tz, '/') != NULL)
+     _putenv ("TZ=");
++# elif defined __AROS__
++  /* AROS ABIv11 has no tzset(); the C library takes the time zone from
++     the locale settings of the system, not from TZ.  */
+ # else
+   tzset ();
+ # endif
+diff --git a/lib/pselect.c b/lib/pselect.c
+index 54732e5..325ecb1 100644
+--- a/lib/pselect.c
++++ b/lib/pselect.c
+@@ -25,6 +25,12 @@
+ 
+ #include <errno.h>
+ #include <signal.h>
++#include <stddef.h> /* NULL */
++
++#ifdef __AROS__
++/* select() is a macro of <defines/bsdsocket.h>, which <netdb.h> includes.  */
++# include <netdb.h>
++#endif
+ 
+ /* Examine the size-NFDS file descriptor sets in RFDS, WFDS, and XFDS
+    to see whether some of their descriptors are ready for reading,
+diff --git a/lib/spawni.c b/lib/spawni.c
+index 211394b..0facafc 100644
+--- a/lib/spawni.c
++++ b/lib/spawni.c
+@@ -86,7 +86,19 @@
+ #define SPAWN_ERROR     127
+ 
+ 
+-#if defined _WIN32 && ! defined __CYGWIN__
++#if defined __AROS__
++/* AROS has no fork() or vfork(): a child process cannot be started this way.  */
++
++int
++__spawni (pid_t *pid, const char *file,
++          const posix_spawn_file_actions_t *file_actions,
++          const posix_spawnattr_t *attrp, const char *const argv[],
++          const char *const envp[], int use_path)
++{
++  return ENOSYS;
++}
++
++#elif defined _WIN32 && ! defined __CYGWIN__
+ /* Native Windows API.  */
+ 
+ /* Define to 1 to enable DuplicateHandle optimization.
+diff --git a/lib/unistd.in.h b/lib/unistd.in.h
+index 20b1356..811052b 100644
+--- a/lib/unistd.in.h
++++ b/lib/unistd.in.h
+@@ -1218,6 +1218,12 @@ _GL_WARN_ON_USE (getdomainname, "getdomainname is unportable - "
+ #if @GNULIB_GETDTABLESIZE@
+ /* Return the maximum number of file descriptors in the current process.
+    In POSIX, this is same as sysconf (_SC_OPEN_MAX).  */
++# if defined __AROS__
++/* AROS's <defines/bsdsocket.h> (pulled in via <netdb.h>) defines this
++   function as a function-like macro, which clashes with the declaration
++   below.  */
++#  undef getdtablesize
++# endif
+ # if @REPLACE_GETDTABLESIZE@
+ #  if !(defined __cplusplus && defined GNULIB_NAMESPACE)
+ #   undef getdtablesize
+diff --git a/src/config.h.in b/src/config.h.in
+index e7f13bc..76c848d 100644
+--- a/src/config.h.in
++++ b/src/config.h.in
+@@ -3926,6 +3926,12 @@
+  #ifdef __sgi
+   #undef/**/__ASSERT_H__
+  #endif
++ #ifdef __AROS__
++  /* The <assert.h> of AROS ABIv11 systems defines assert only when it is
++     included for the first time.  */
++  #undef/**/_STDC_ASSERT_H_
++  #undef/**/_POSIXC_ASSERT_H_
++ #endif
+  /* Solaris 11.4 <assert.h> defines static_assert as a macro with 2 arguments.
+     We need it also to be invocable with a single argument.
+     Haiku 2022 <assert.h> does not define static_assert at all.  */

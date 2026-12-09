@@ -1,0 +1,5 @@
+0001-gnulib-build-on-AROS.patch
+0002-Sockets-on-AROS-bsdsocket-calls-and-a-connect-timeou.patch
+0003-No-fork-process-groups-or-alarm-signals-on-AROS.patch
+0004-Configuration-files-and-home-directory-on-AROS.patch
+0005-OpenSSL-on-AROS-system-CA-bundle-no-build-time-paths.patch

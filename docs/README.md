@@ -5,12 +5,49 @@ updated: 2026-12-09
 
 # Documentation
 
-Wget for AROS: a port of GNU Wget. No build or package exists yet; installation and
-usage guides are added with the first release.
+Wget downloads files from the Shell over HTTP, HTTPS and FTP: single files, whole
+directory trees (`-r`), with resuming (`-c`) and time-stamping (`-N`). This port is
+GNU Wget 1.25.0. The options are those of the GNU manual
+(<https://www.gnu.org/software/wget/manual/>); `wget --help` lists them.
 
 - [Development](development.md): contributor setup, build, and verification.
 - [Patching](patching.md): upstream source and patch series.
 
-This tree is versioned and intended for publication. Internal work records, status,
-backlog, screenshots, and raw reports stay in private `<workspace>/docs/` outside repository Git. Include images or test
-summaries here only after deliberately reviewing them for publication.
+## Requirements
+
+- AROS x86_64 ABIv1 (mainline; checked on nightly 2026-12-08) or an AROS x86_64 ABIv11
+  distribution (checked on AROS One). A program built for one does not run on the other.
+- A running network (`bsdsocket.library`).
+- For HTTPS: the system's CA certificates in `ENV:SYS/Certificates/ca-bundle.crt`,
+  which both systems install.
+
+## Use
+
+```
+wget https://ftp.gnu.org/gnu/wget/wget-1.25.0.tar.gz
+wget -O RAM:index.html https://www.gnu.org/
+wget -r -l1 -np -P RAM:mirror https://example.org/files/
+```
+
+In a Shell, quote arguments that contain `*`, `?` or `#`; inside double quotes the
+Shell treats `*` as its escape character, so write `**` for a literal asterisk.
+
+## What differs on AROS
+
+- Settings are read from the file named by the `WGETRC` variable, otherwise from
+  `ENV:wgetcfg` when it exists. The file is optional.
+- The home directory is `HOME` when set, otherwise `SYS:Prefs/Env-Archive`; Wget keeps
+  `.wget-hsts` there (and reads `.netrc` from there).
+- HTTPS servers are verified against `ENV:SYS/Certificates/ca-bundle.crt` unless
+  `--ca-certificate` or `--ca-directory` names something else.
+- `--timeout` and `--connect-timeout` limit the connection attempt, and
+  `--read-timeout` limits waiting for data. A name lookup that hangs is not
+  interrupted (`--dns-timeout` has no effect).
+- No background mode (`-b` continues in the foreground) and no `--use-askpass`.
+- Built without IPv6, international domain names (IRI), NTLM, Metalink and
+  translations.
+
+## Known issue
+
+Setting a file's date fails on FAT volumes on ABIv11 (`utime(...)` in the log); the
+download itself is complete.

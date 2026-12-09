@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:57 +0100
+Subject: [PATCH] No fork, process groups or alarm signals on AROS
+
+Title: No fork, process groups or alarm signals on AROS
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-09
+Requires: 0001
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline) and ABIv11
+
+Problem:
+  AROS has no fork(), no process groups and no alarm(): background mode,
+  --use-askpass, the foreground check of the progress output and the
+  signal-based timeouts cannot work. file_exists_p() compares getuid() with
+  st_uid, which do not match on AROS, and reports existing files as missing.
+  A Shell gives a program 40,960 bytes of stack.
+Solution:
+  Background mode stays in the foreground with a message, --use-askpass ends
+  with a message, check_redirect_output() returns, USE_SIGNAL_TIMEOUT is not
+  defined, file_exists_p() checks existence only (all from retrofaza's Wget
+  1.20.3 port, commit e3504813). main.c asks the start-up code for a stack
+  of 1 MB through __stack.
+Validation:
+  Downloads from a Shell without the Stack command on mainline nightly
+  20261208, 2026-12-09. Not checked: --background, --use-askpass.
+Removal:
+  Permanent for AROS; the timeout part when AROS has alarm().
+---
+ src/log.c   |  6 ++++++
+ src/main.c  | 12 ++++++++++++
+ src/utils.c | 26 ++++++++++++++++++++++++--
+ 3 files changed, 42 insertions(+), 2 deletions(-)
+
+diff --git a/src/log.c b/src/log.c
+index c0451a2..749c6b5 100644
+--- a/src/log.c
++++ b/src/log.c
+@@ -973,6 +973,11 @@ static void
+ check_redirect_output (void)
+ {
+ #if !defined(WINDOWS) && !defined(__VMS)
++#if defined __AROS__
++  /* AROS has no process groups or job control and posixc's getpgrp() is
++     not implemented; wget always runs in the foreground here.  */
++  return;
++#else
+   /* If it was redirected already to log file by SIGHUP, SIGUSR1 or -o parameter,
+    * it was permanent.
+    * If there was no SIGHUP or SIGUSR1 and shell is interactive
+@@ -992,5 +997,6 @@ check_redirect_output (void)
+           redirect_output (false,NULL);
+         }
+     }
++#endif /* __AROS__ */
+ #endif /* !defined(WINDOWS) && !defined(__VMS) */
+ }
+diff --git a/src/main.c b/src/main.c
+index 6858d2d..e39d042 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -92,6 +92,12 @@ as that of the covered work.  */
+ #endif
+ 
+ #ifndef ENABLE_IRI
++#ifdef __AROS__
++/* A Shell gives a program 40,960 bytes of stack unless Stack raised it.
++   The start-up code runs the program on a stack of at least this size.  */
++unsigned int __stack = 1024 * 1024;
++#endif
++
+ struct iri dummy_iri;
+ #endif
+ 
+@@ -1095,6 +1101,11 @@ prompt_for_password (void)
+ static void
+ run_use_askpass (char *question, char **answer)
+ {
++#ifdef __AROS__
++  /* AROS has no fork()/posix_spawn(), so --use-askpass cannot work.  */
++  fprintf (stderr, _("--use-askpass is not supported on AROS\n"));
++  exit (WGET_EXIT_GENERIC_ERROR);
++#else
+   char tmp[1024];
+   pid_t pid;
+   int status;
+@@ -1159,6 +1170,7 @@ run_use_askpass (char *question, char **answer)
+     bytes = p - tmp;
+ 
+   *answer = xmemdup0 (tmp, bytes);
++#endif /* !__AROS__ */
+ }
+ 
+ /* set the user name and password*/
+diff --git a/src/utils.c b/src/utils.c
+index 2511a25..c8f0008 100644
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -76,7 +76,9 @@ as that of the covered work.  */
+ # endif
+ #endif
+ 
+-#if defined HAVE_SIGSETJMP || defined HAVE_SIGBLOCK
++#if (defined HAVE_SIGSETJMP || defined HAVE_SIGBLOCK) && !defined __AROS__
++/* AROS's posixc provides sigsetjmp/siglongjmp but no alarm() or
++   setitimer(), so the signal-based timeout machinery cannot work.  */
+ # define USE_SIGNAL_TIMEOUT
+ #endif
+ 
+@@ -463,6 +465,18 @@ fork_to_background (void)
+   return false;
+ }
+ 
++#elif defined __AROS__
++
++bool
++fork_to_background (void)
++{
++  /* AROS has no fork(), so we cannot really go into the background.
++     Just keep running in the foreground.  */
++  logprintf (LOG_NOTQUIET,
++	     _("Background mode is not supported on AROS; running in the foreground.\n"));
++  return false;
++}
++
+ #else /* def __VMS */
+ 
+ #if !defined(WINDOWS) && !defined(MSDOS)
+@@ -573,10 +587,18 @@ file_exists_p (const char *filename, file_stats_t *fstats)
+     return ret >= 0;
+ #else
+   errno = 0;
++#if defined __AROS__
++  /* AROS's uid mapping (getuid() vs. st_uid) does not match for ordinary
++     files, so the readability check below would wrongly report existing
++     files as non-existent.  Just check for existence like old wget did.  */
++  if (stat (filename, &buf) == 0 && S_ISREG(buf.st_mode))
++#else
+   if (stat (filename, &buf) == 0 && S_ISREG(buf.st_mode) &&
+               (((S_IRUSR & buf.st_mode) && (getuid() == buf.st_uid))  ||
+                ((S_IRGRP & buf.st_mode) && group_member(buf.st_gid))  ||
+-                (S_IROTH & buf.st_mode))) {
++                (S_IROTH & buf.st_mode)))
++#endif
++  {
+     if (fstats != NULL)
+     {
+       fstats->access_err = 0;

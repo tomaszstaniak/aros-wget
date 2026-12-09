@@ -1,0 +1,138 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:57 +0100
+Subject: [PATCH] Configuration files and home directory on AROS
+
+Title: Configuration files and home directory on AROS
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-09
+Requires: 0001
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline) and ABIv11
+
+Problem:
+  getpwuid() gives "/home" and SYSTEM_WGETRC is a path below the configured
+  prefix; posixc resolves both to volumes and asks for them in a requester.
+  posixc has no _PC_NAME_MAX. On ABIv11 <sys/file.h> hides flock().
+Solution:
+  home_dir() uses HOME, otherwise SYS:Prefs/Env-Archive. wgetrc_file_name()
+  uses WGETRC, otherwise ENV:wgetcfg when it exists. SYSTEM_WGETRC is not
+  used. Based on retrofaza's Wget 1.20.3 port (commit e3504813), where
+  ENV:wgetcfg was required and HOME and WGETRC were not read.
+Validation:
+  ENV:wgetcfg with user_agent read, no file needed, .wget-hsts written to
+  SYS:Prefs/Env-Archive; mainline nightly 20261208, 2026-12-09.
+Removal:
+  Permanent for AROS.
+---
+ src/hsts.c |  6 ++++++
+ src/init.c | 24 ++++++++++++++++++++++++
+ src/wget.h | 20 ++++++++++++++++++++
+ 3 files changed, 50 insertions(+)
+
+diff --git a/src/hsts.c b/src/hsts.c
+index e00bb1b..3e6a883 100644
+--- a/src/hsts.c
++++ b/src/hsts.c
+@@ -49,6 +49,12 @@ as that of the covered work.  */
+ #include <stdio.h>
+ #include <sys/file.h>
+ 
++#ifdef __AROS__
++/* The <sys/file.h> of AROS ABIv11 declares nothing when _POSIX_SOURCE is
++   defined, and its <aros/features.h> defines it.  */
++int flock (int fd, int operation);
++#endif
++
+ struct hsts_store {
+   struct hash_table *table;
+   time_t last_mtime;
+diff --git a/src/init.c b/src/init.c
+index 1c45283..7c3125b 100644
+--- a/src/init.c
++++ b/src/init.c
+@@ -522,6 +522,18 @@ home_dir (void)
+   static char *buf = NULL;
+   static char *home, *ret;
+ 
++#ifdef __AROS__
++  /* AROS has no POSIX home directory, and getpwuid() returns "/home",
++     which posixc resolves to a volume "Home:" and asks for it in a
++     requester.  Without HOME, use the persistent ENV archive, where the
++     earlier AROS and Amiga ports kept their files.  */
++  if (!home)
++    {
++      home = getenv ("HOME");
++      if (!home || !*home)
++        home = "SYS:Prefs/Env-Archive";
++    }
++#else
+   if (!home)
+     {
+       home = getenv ("HOME");
+@@ -560,6 +572,7 @@ home_dir (void)
+ #endif /* WINDOWS */
+         }
+     }
++#endif /* __AROS__ */
+ 
+   ret = home ? xstrdup (home) : NULL;
+   xfree (buf);
+@@ -637,6 +650,16 @@ wgetrc_user_file_name (void)
+ char *
+ wgetrc_file_name (void)
+ {
++#ifdef __AROS__
++  /* The WGETRC variable as elsewhere; otherwise ENV:wgetcfg, the file the
++     earlier AROS and Amiga ports read.  It is optional.  */
++  char *file = wgetrc_env_file_name ();
++  if (file && *file)
++    return file;
++  if (file_exists_p ("ENV:wgetcfg", NULL))
++    return xstrdup ("ENV:wgetcfg");
++  return NULL;
++#else
+   char *file = wgetrc_env_file_name ();
+   if (file && *file)
+     return file;
+@@ -663,6 +686,7 @@ wgetrc_file_name (void)
+ #endif /* WINDOWS */
+ 
+   return file;
++#endif /* __AROS__ */
+ }
+ 
+ /* Return values of parse_line. */
+diff --git a/src/wget.h b/src/wget.h
+index 47fcb6d..a073669 100644
+--- a/src/wget.h
++++ b/src/wget.h
+@@ -42,6 +42,26 @@ as that of the covered work.  */
+ # define WINDOWS
+ #endif
+ 
++#if defined __AROS__
++/* AROS's posixc does not define _PC_NAME_MAX (pathconf() returns -1 for
++   it anyway, so get_max_length() harmlessly gives up on filename
++   shortening).  */
++# ifndef _PC_NAME_MAX
++#  define _PC_NAME_MAX 9
++# endif
++/* SYSTEM_WGETRC is a path below the configured prefix, which posixc
++   resolves to a volume of that name and asks for in a requester.  AROS
++   reads ENV:wgetcfg instead (see init.c).  */
++# undef SYSTEM_WGETRC
++/* AROS's <sys/socket.h> does not provide this IPv6 macro.  */
++# ifdef ENABLE_IPV6
++#  ifndef IN6_ARE_ADDR_EQUAL
++#   define IN6_ARE_ADDR_EQUAL(a,b) \
++      (memcmp ((a), (b), sizeof (struct in6_addr)) == 0)
++#  endif
++# endif
++#endif
++
+ /* Include these, so random files need not include them.  */
+ #include "sysdep.h"
+ 

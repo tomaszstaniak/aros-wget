@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 16:24:57 +0100
+Subject: [PATCH] Sockets on AROS: bsdsocket calls and a connect timeout
+ without signals
+
+Title: Sockets on AROS: bsdsocket calls and a connect timeout without signals
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-09
+Requires: 0001
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline) and ABIv11
+
+Problem:
+  Sockets are bsdsocket.library descriptors. posixc read(), write() and
+  close() reach them only on systems with fd.library (mainline), not on
+  ABIv11. AROS has no alarm() or setitimer(), so run_with_timeout() cannot
+  interrupt connect(): --timeout=5 to an address that does not answer waited
+  75 seconds (mainline nightly 20261208).
+Solution:
+  connect.c opens bsdsocket.library before main() and uses recv(), send()
+  and CloseSocket() for plain socket I/O (both from retrofaza's Wget 1.20.3
+  port, commit e3504813; libnet.a is not linked, its autoinit is not needed).
+  connect_with_timeout() connects without blocking and waits with select();
+  the same check then failed after 5 seconds with "Connection timed out".
+Validation:
+  HTTP, HTTPS and FTP downloads, --timeout=5 and a refused connection on
+  mainline nightly 20261208 and on an ABIv11 system (AROS One, bsdsocket
+  4.59), 2026-12-09.
+Removal:
+  Permanent for AROS.
+---
+ src/connect.c | 103 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ 1 file changed, 103 insertions(+)
+
+diff --git a/src/connect.c b/src/connect.c
+index d00482f..18d1f8f 100644
+--- a/src/connect.c
++++ b/src/connect.c
+@@ -62,6 +62,59 @@ as that of the covered work.  */
+ 
+ #include <stdint.h>
+ 
++#ifdef __AROS__
++# include <sys/ioctl.h>
++/* Sockets are bsdsocket.library descriptors.  posixc read(), write() and
++   close() reach them only on systems that have fd.library; recv(), send()
++   and CloseSocket() work on every AROS system.  */
++# define read(fd, buf, cnt) recv (fd, buf, cnt, 0)
++# define write(fd, buf, cnt) send (fd, buf, cnt, 0)
++# define close(fd) CloseSocket (fd)
++#endif
++
++#ifdef __AROS__
++/* Open bsdsocket.library before main() and tell it where errno is.  The
++   library base is shared with OpenSSL, which declares SocketBase extern.  */
++# include <aros/symbolsets.h>
++# include <proto/exec.h>
++# include <proto/dos.h>
++# include <bsdsocket/socketbasetags.h>
++
++struct Library *SocketBase = NULL;
++
++static int
++aros_open_sockets (void)
++{
++  SocketBase = OpenLibrary ((CONST_STRPTR) "bsdsocket.library", 4);
++  if (!SocketBase)
++    {
++      PutStr ((CONST_STRPTR) "wget: bsdsocket.library is not available; start the network first.\n");
++      return 0;
++    }
++  if (SocketBaseTags (SBTM_SETVAL (SBTC_ERRNOPTR (sizeof (errno))), (IPTR) &errno,
++                      SBTM_SETVAL (SBTC_LOGTAGPTR), (IPTR) "wget",
++                      TAG_DONE))
++    {
++      PutStr ((CONST_STRPTR) "wget: bsdsocket.library refused the errno setting.\n");
++      return 0;
++    }
++  return 1;
++}
++
++static void
++aros_close_sockets (void)
++{
++  if (SocketBase)
++    {
++      CloseLibrary (SocketBase);
++      SocketBase = NULL;
++    }
++}
++
++ADD2INIT (aros_open_sockets, -50)
++ADD2EXIT (aros_close_sockets, -50)
++#endif
++
+ /* Define sockaddr_storage where unavailable (presumably on IPv4-only
+    hosts).  */
+ 
+@@ -222,17 +275,66 @@ struct cwt_context {
+   int result;
+ };
+ 
++#ifndef __AROS__
+ static void
+ connect_with_timeout_callback (void *arg)
+ {
+   struct cwt_context *ctx = (struct cwt_context *)arg;
+   ctx->result = connect (ctx->fd, ctx->addr, ctx->addrlen);
+ }
++#endif
+ 
+ /* Like connect, but specifies a timeout.  If connecting takes longer
+    than TIMEOUT seconds, -1 is returned and errno is set to
+    ETIMEDOUT.  */
+ 
++#ifdef __AROS__
++/* AROS has no alarm() or setitimer() for run_with_timeout(): connect
++   without blocking and wait for the result with select().  */
++
++static int
++connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
++                      double timeout)
++{
++  long nonblock = 1;
++  int result, saved_errno;
++
++  if (timeout <= 0 || IoctlSocket (fd, FIONBIO, (char *) &nonblock) != 0)
++    return connect (fd, (struct sockaddr *) addr, addrlen);
++
++  result = connect (fd, (struct sockaddr *) addr, addrlen);
++  if (result == -1 && (errno == EINPROGRESS || errno == EWOULDBLOCK))
++    {
++      result = select_fd (fd, timeout, WAIT_FOR_WRITE);
++      if (result == 0)
++        {
++          errno = ETIMEDOUT;
++          result = -1;
++        }
++      else if (result > 0)
++        {
++          int err = 0;
++          socklen_t len = sizeof (err);
++          result = 0;
++          if (getsockopt (fd, SOL_SOCKET, SO_ERROR, (void *) &err, &len) != 0)
++            result = -1;
++          else if (err != 0)
++            {
++              errno = err;
++              result = -1;
++            }
++        }
++    }
++
++  saved_errno = errno;
++  nonblock = 0;
++  IoctlSocket (fd, FIONBIO, (char *) &nonblock);
++  errno = saved_errno;
++  return result;
++}
++
++#else /* !__AROS__ */
++
+ static int
+ connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
+                       double timeout)
+@@ -251,6 +353,7 @@ connect_with_timeout (int fd, const struct sockaddr *addr, socklen_t addrlen,
+     errno = ETIMEDOUT;
+   return ctx.result;
+ }
++#endif /* !__AROS__ */
+ 
+ /* Connect via TCP to the specified address and port.
+ 
