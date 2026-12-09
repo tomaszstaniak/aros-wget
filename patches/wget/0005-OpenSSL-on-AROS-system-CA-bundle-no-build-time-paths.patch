@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
-Date: Wed, 9 Dec 2026 16:24:57 +0100
+Date: Wed, 9 Dec 2026 23:55:37 +0100
 Subject: [PATCH] OpenSSL on AROS: system CA bundle, no build-time paths,
  OpenSSL 4
 
@@ -27,7 +27,9 @@ Solution:
   The handshake and reads with a timeout switch the socket to non-blocking
   with fcntl() or ioctl(), which do not reach sockets on ABIv11 (every HTTPS
   connection failed there with "Unable to establish SSL connection"): AROS
-  uses IoctlSocket().
+  uses IoctlSocket(). openssl_close() closes the socket with CloseSocket()
+  instead of close(), which does not release a bsdsocket descriptor on
+  ABIv11.
 Validation:
   Mainline nightly 20261208, 2026-12-09: ftp.gnu.org verified; expired,
   wrong-host and self-signed certificates of badssl.com refused (exit 5);
@@ -36,11 +38,11 @@ Validation:
 Removal:
   The SSLv3 guard when upstream has it; the rest is permanent for AROS.
 ---
- src/openssl.c | 46 +++++++++++++++++++++++++++++++++++++++++++---
- 1 file changed, 43 insertions(+), 3 deletions(-)
+ src/openssl.c | 50 +++++++++++++++++++++++++++++++++++++++++++++++---
+ 1 file changed, 47 insertions(+), 3 deletions(-)
 
 diff --git a/src/openssl.c b/src/openssl.c
-index a970875..4a385a8 100644
+index a970875..ad54298 100644
 --- a/src/openssl.c
 +++ b/src/openssl.c
 @@ -170,6 +170,10 @@ key_type_to_ssl_type (enum keyfile_type type)
@@ -125,3 +127,15 @@ index a970875..4a385a8 100644
  #define NONBLOCK_DECL int flags = 0;
  #define FD_SET_NONBLOCKED(_fd) \
    flags = fcntl (_fd, F_GETFL, 0); \
+@@ -762,7 +802,11 @@ openssl_close (int fd, void *arg)
+   xfree (ctx->last_error);
+   xfree (ctx);
+ 
++#if defined __AROS__
++  CloseSocket (fd);
++#else
+   close (fd);
++#endif
+ 
+   DEBUGP (("Closed %d/SSL 0x%0*lx\n", fd, PTR_FORMAT (conn)));
+ }

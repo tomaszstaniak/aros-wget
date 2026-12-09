@@ -1,6 +1,6 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
-Date: Wed, 9 Dec 2026 16:24:57 +0100
+Date: Wed, 9 Dec 2026 23:55:37 +0100
 Subject: [PATCH] Configuration files and home directory on AROS
 
 Title: Configuration files and home directory on AROS
@@ -18,8 +18,8 @@ Problem:
   posixc has no _PC_NAME_MAX. On ABIv11 <sys/file.h> hides flock().
 Solution:
   home_dir() uses HOME, otherwise SYS:Prefs/Env-Archive. wgetrc_file_name()
-  uses WGETRC, otherwise ENV:wgetcfg when it exists. SYSTEM_WGETRC is not
-  used. Based on retrofaza's Wget 1.20.3 port (commit e3504813), where
+  uses WGETRC, otherwise ENV:wgetcfg when it exists. SYSTEM_WGETRC is
+  undefined in wget.h, so no system-wide file is read or listed. Based on retrofaza's Wget 1.20.3 port (commit e3504813), where
   ENV:wgetcfg was required and HOME and WGETRC were not read.
 Validation:
   ENV:wgetcfg with user_agent read, no file needed, .wget-hsts written to
@@ -29,8 +29,8 @@ Removal:
 ---
  src/hsts.c |  6 ++++++
  src/init.c | 24 ++++++++++++++++++++++++
- src/wget.h | 20 ++++++++++++++++++++
- 3 files changed, 50 insertions(+)
+ src/wget.h | 23 +++++++++++++++++++++++
+ 3 files changed, 53 insertions(+)
 
 diff --git a/src/hsts.c b/src/hsts.c
 index e00bb1b..3e6a883 100644
@@ -106,14 +106,17 @@ index 1c45283..7c3125b 100644
  
  /* Return values of parse_line. */
 diff --git a/src/wget.h b/src/wget.h
-index 47fcb6d..a073669 100644
+index 47fcb6d..9eed48f 100644
 --- a/src/wget.h
 +++ b/src/wget.h
-@@ -42,6 +42,26 @@ as that of the covered work.  */
+@@ -42,6 +42,29 @@ as that of the covered work.  */
  # define WINDOWS
  #endif
  
 +#if defined __AROS__
++/* No system-wide wgetrc: the directory configure records is a path of the
++   build machine, not of the AROS system.  */
++# undef SYSTEM_WGETRC
 +/* AROS's posixc does not define _PC_NAME_MAX (pathconf() returns -1 for
 +   it anyway, so get_max_length() harmlessly gives up on filename
 +   shortening).  */

@@ -57,7 +57,8 @@ if [ "$STEP" != configure ]; then
     echo "host paths in the program" >&2; exit 1
   fi
   # collect-aros can exit 0 with unresolved symbols left; check ourselves.
-  undef=$("$TC/$ARCH-aros-nm" -u "$B/src/wget" | grep -v ' w ' || true)
+  syms=$("$TC/$ARCH-aros-nm" -u "$B/src/wget")
+  undef=$(printf '%s\n' "$syms" | grep -v ' w ' || true)
   if [ -n "$undef" ]; then echo "unresolved symbols:"; echo "$undef"; exit 1; fi
   ls -l "$B/src/wget"
 fi
