@@ -2,7 +2,8 @@
 
 GNU Wget 1.25.0 for AROS: downloads files over HTTP, HTTPS and FTP from the Shell.
 This repository holds the port: the pinned GNU release, our patches and the build
-scripts. Programs are built for AROS x86_64 ABIv1 (mainline) and AROS x86_64 ABIv11.
+scripts. Programs are built for AROS x86_64 ABIv1 (mainline), AROS x86_64 ABIv11 and the
+Raspberry Pi (AArch64 ABIv1); the Raspberry Pi program has not been run yet.
 
 ## Start here
 

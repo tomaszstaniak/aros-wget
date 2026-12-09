@@ -4,7 +4,7 @@
 |---|---|
 | `env.sh` | sourced by the others: finds the repository and reads `local.env` |
 | `bootstrap.sh [id]` | fetch the pinned source, create `work/<id>`, apply the patch series |
-| `build.sh v1\|abiv11 [configure\|make]` | configure and build `work/wget` for one ABI |
+| `build.sh v1\|abiv11\|raspi [configure\|make]` | configure and build `work/wget` for one ABI |
 | `save-patches.sh <id>` | export the commits of `work/<id>` as `patches/<id>/` and `series` |
 
 `../local.env.example` documents the settings; copy it to the ignored `../local.env`.

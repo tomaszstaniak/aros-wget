@@ -11,8 +11,7 @@ updated: 2026-12-09
 |---|---|---|
 | AROS x86_64 ABIv1 (mainline) | GCC 10.5, SDK of nightly 2026-12-08 with contrib (OpenSSL 4.0.1, zlib) | builds; download checks run on nightly 2026-12-08 |
 | AROS x86_64 ABIv11 | GCC 10.5, SDK 2026.09 (OpenSSL 1.1.0h, zlib) | builds; download checks run on AROS One |
-
-Raspberry Pi is not built.
+| AROS Raspberry Pi AArch64 ABIv1 | clang (aarch64-aros-clang), SDK of nightly 2026-12-07 with contrib (OpenSSL 4.0.1, zlib) | builds; not run |
 
 ## Setup and commands
 
@@ -21,10 +20,11 @@ target an AROS cross compiler (`x86_64-aros-gcc`) with the matching SDK, whose
 `lib/` has `libssl.a`, `libcrypto.a` and `libz.a`.
 
 ```
-cp local.env.example local.env      # set the four paths
+cp local.env.example local.env      # set the paths of the targets you build
 scripts/bootstrap.sh                # fetch the pinned archive, create work/wget, apply patches
 scripts/build.sh v1                 # build/v1-x86_64/src/wget
 scripts/build.sh abiv11             # build/abiv11-x86_64/src/wget
+scripts/build.sh raspi              # build/raspi-aarch64/src/wget
 ```
 
 `scripts/build.sh <abi> configure` and `... make` run one step. The script answers
