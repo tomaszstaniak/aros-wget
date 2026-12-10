@@ -35,3 +35,8 @@ x86_64 ABIv11 distributions.
 
 Wget is free software under the GNU GPL version 3 or later; see COPYING.
 Source of this port: the GNU release plus the patches of the port's repository.
+
+The program contains OpenSSL: version 4.0.1 (Apache License 2.0) in the
+mainline and Raspberry Pi archives, version 1.1.0h (OpenSSL and SSLeay
+licences) in the ABIv11 archive. The licence is in the Licenses drawer.
+zlib is not built in: Wget uses the system's z1.library.

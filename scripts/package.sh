@@ -21,6 +21,13 @@ for t in v1-x86_64=x86_64-abiv1-pc abiv11-x86_64=x86_64-abiv11-pc raspi-aarch64=
   mkdir -p "$tmp/Wget/Completions"
   cp "$prog" "$tmp/Wget/wget"
   for f in COPYING; do cp "$R/work/wget/$f" "$tmp/Wget/"; done
+  # notice of the OpenSSL built into the program: the SDK of ABIv11
+  # distributions has OpenSSL 1.1.0h, mainline and the Pi have 4.0.1
+  mkdir -p "$tmp/Wget/Licenses"
+  case $build in
+    abiv11-*) cp "$R/packaging/licenses/OpenSSL-1.1.0h.txt" "$tmp/Wget/Licenses/" ;;
+    *)        cp "$R/packaging/licenses/OpenSSL-4.0.1.txt" "$tmp/Wget/Licenses/" ;;
+  esac
   cp "$R/Completions/wget" "$tmp/Wget/Completions/"
   sed -e "s/@REV@/$REV/" -e "s/@DATE@/$DATE/" "$R/packaging/ReadMe.txt" > "$tmp/Wget/ReadMe.txt"
   if grep -r -l -F -e "$HOME" -e "$R" "$tmp" >/dev/null; then

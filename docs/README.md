@@ -1,6 +1,6 @@
 ---
 type: overview
-updated: 2026-12-09
+updated: 2026-12-11
 ---
 
 # Documentation
@@ -59,3 +59,11 @@ Shell treats `*` as its escape character, so write `**` for a literal asterisk.
 
 Setting a file's date fails on FAT volumes on ABIv11 (`utime(...)` in the log); the
 download itself is complete.
+
+## Licences
+
+Wget is under the GNU GPL version 3 or later. The program contains OpenSSL:
+version 4.0.1 (Apache License 2.0) in the mainline and Raspberry Pi archives,
+version 1.1.0h (OpenSSL and SSLeay licences) in the ABIv11 archive. The licence
+text is in the `Licenses` drawer of the archive and in `packaging/licenses/`. zlib
+is not built in: Wget uses the system's `z1.library`.
