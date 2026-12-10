@@ -44,6 +44,13 @@ Shell treats `*` as its escape character, so write `**` for a literal asterisk.
 - `--timeout` and `--connect-timeout` limit the connection attempt, and
   `--read-timeout` limits waiting for data. A name lookup that hangs is not
   interrupted (`--dns-timeout` has no effect).
+- The progress bar fits the width of the Shell window and follows a changed
+  window size.
+- In a [Limpet](https://github.com/tomaszstaniak/limpet) window the title shows the
+  percentage and the file name while a download runs. For Limpet's TAB completion
+  copy `Completions/wget` into a `Completions` drawer beside the program (or into
+  `ENVARC:Limpet/Completions/`): TAB then offers the options with a line of
+  description and the values of options such as `--secure-protocol`.
 - No background mode (`-b` continues in the foreground) and no `--use-askpass`.
 - Built without IPv6, international domain names (IRI), NTLM, Metalink and
   translations.

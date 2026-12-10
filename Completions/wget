@@ -1,0 +1,290 @@
+# wget: options for TAB in Limpet, made by scripts/make-completions.sh
+# from the help text of GNU Wget 1.25.0 as built for AROS.
+option -V --version
+#: display the version of Wget and exit
+option -h --help
+#: print this help
+option -b --background
+#: go to background after startup
+option -e --execute <value>
+#: execute a `.wgetrc'-style command
+option -o --output-file <file>
+#: log messages to FILE
+option -a --append-output <file>
+#: append messages to FILE
+option -d --debug
+#: print lots of debugging information
+option -q --quiet
+#: quiet (no output)
+option -v --verbose
+#: be verbose (this is the default)
+option --report-speed bits
+#: output bandwidth as TYPE. TYPE can be bits
+option -i --input-file <file>
+#: download URLs found in local or external FILE
+option -F --force-html
+#: treat input file as HTML
+option -B --base <value>
+#: resolves HTML input-file links (-i -F) relative to URL
+option --config <file>
+#: specify config file to use
+option --no-config
+#: do not read any config file
+option --rejected-log <file>
+#: log reasons for URL rejection to FILE
+option -t --tries <value>
+#: set number of retries to NUMBER (0 unlimits)
+option --retry-connrefused
+#: retry even if connection is refused
+option --retry-on-host-error
+#: consider host errors as non-fatal, transient errors
+option --retry-on-http-error <value>
+#: comma-separated list of HTTP errors to retry
+option -O --output-document <file>
+#: write documents to FILE
+option --no-netrc
+#: don't try to obtain credentials from .netrc
+option -c --continue
+#: resume getting a partially-downloaded file
+option --start-pos <value>
+#: start downloading from zero-based position OFFSET
+option --progress bar dot
+#: select progress gauge type
+option --show-progress
+#: display the progress bar in any verbosity mode
+option -N --timestamping
+#: don't re-retrieve files unless newer than local
+option --no-if-modified-since
+#: don't use conditional if-modified-since get requests in...
+option --no-use-server-timestamps
+#: don't set the local file's timestamp by the one on the...
+option -S --server-response
+#: print server response
+option --spider
+#: don't download anything
+option -T --timeout <value>
+#: set all timeout values to SECONDS
+option --dns-timeout <value>
+#: set the DNS lookup timeout to SECS
+option --connect-timeout <value>
+#: set the connect timeout to SECS
+option --read-timeout <value>
+#: set the read timeout to SECS
+option -w --wait <value>
+#: wait SECONDS between retrievals (applies if more then 1 URL...
+option --waitretry <value>
+#: wait 1..SECONDS between retries of a retrieval (applies if...
+option --random-wait
+#: wait from 0.5*WAIT...1.5*WAIT secs between retrievals...
+option --no-proxy
+#: explicitly turn off proxy
+option -Q --quota <value>
+#: set retrieval quota to NUMBER
+option --bind-address <value>
+#: bind to ADDRESS (hostname or IP) on local host
+option --limit-rate <value>
+#: limit download rate to RATE
+option --no-dns-cache
+#: disable caching DNS lookups
+option --restrict-file-names unix windows nocontrol ascii lowercase uppercase
+#: restrict chars in file names to ones OS allows
+option --ignore-case
+#: ignore case when matching files/directories
+option --user <value>
+#: set both ftp and http user to USER
+option --password <value>
+#: set both ftp and http password to PASS
+option --ask-password
+#: prompt for passwords
+option --use-askpass <value>
+#: specify credential handler for requesting username and...
+option --no-iri
+#: turn off IRI support
+option --local-encoding <value>
+#: use ENC as the local encoding for IRIs
+option --remote-encoding <value>
+#: use ENC as the default remote encoding
+option --unlink
+#: remove file before clobber
+option -x --force-directories
+#: force creation of directories
+option --protocol-directories
+#: use protocol name in directories
+option -P --directory-prefix <dir>
+#: save files to PREFIX/..
+option --cut-dirs <value>
+#: ignore NUMBER remote directory components
+option --http-user <value>
+#: set http user to USER
+option --http-password <value>
+#: set http password to PASS
+option --no-cache
+#: disallow server-cached data
+option --default-page <value>
+#: change the default page name (normally this is...
+option -E --adjust-extension
+#: save HTML/CSS documents with proper extensions
+option --ignore-length
+#: ignore 'Content-Length' header field
+option --header <value>
+#: insert STRING among the headers
+option --compression auto gzip none
+#: choose compression, one of auto, gzip and none. (default:...
+option --max-redirect
+#: maximum redirections allowed per page
+option --proxy-user <value>
+#: set USER as proxy username
+option --proxy-password <value>
+#: set PASS as proxy password
+option --referer <value>
+#: include 'Referer: URL' header in HTTP request
+option --save-headers
+#: save the HTTP headers to file
+option -U --user-agent <value>
+#: identify as AGENT instead of Wget/VERSION
+option --no-http-keep-alive
+#: disable HTTP keep-alive (persistent connections)
+option --no-cookies
+#: don't use cookies
+option --load-cookies <file>
+#: load cookies from FILE before session
+option --save-cookies <file>
+#: save cookies to FILE after session
+option --keep-session-cookies
+#: load and save session (non-permanent) cookies
+option --post-data <value>
+#: use the POST method; send STRING as the data
+option --post-file <file>
+#: use the POST method; send contents of FILE
+option --method <value>
+#: use method "HTTPMethod" in the request
+option --body-data <value>
+#: send STRING as data. --method MUST be set
+option --body-file <file>
+#: send contents of FILE. --method MUST be set
+option --content-disposition
+#: honor the Content-Disposition header when choosing local...
+option --content-on-error
+#: output the received content on server errors
+option --auth-no-challenge
+#: send Basic HTTP authentication information without first...
+option --secure-protocol auto SSLv3 TLSv1 TLSv1_1 TLSv1_2 TLSv1_3 PFS
+#: choose secure protocol, one of auto, SSLv2, SSLv3, TLSv1,...
+option --https-only
+#: only follow secure HTTPS links
+option --no-check-certificate
+#: don't validate the server's certificate
+option --certificate <file>
+#: client certificate file
+option --certificate-type PEM DER
+#: client certificate type, PEM or DER
+option --private-key <file>
+#: private key file
+option --private-key-type PEM DER
+#: private key type, PEM or DER
+option --ca-certificate <file>
+#: file with the bundle of CAs
+option --ca-directory <dir>
+#: directory where hash list of CAs is stored
+option --crl-file <file>
+#: file with bundle of CRLs
+option --pinnedpubkey <value>
+#: Public key (PEM/DER) file, or any number of base64 encoded...
+option --random-file <file>
+#: file with random data for seeding the SSL PRNG
+option --ciphers <value>
+#: Set the priority string (GnuTLS) or cipher list string...
+option --no-hsts
+#: disable HSTS
+option --hsts-file
+#: path of HSTS database (will override default)
+option --ftp-user <value>
+#: set ftp user to USER
+option --ftp-password <value>
+#: set ftp password to PASS
+option --no-remove-listing
+#: don't remove '.listing' files
+option --no-glob
+#: turn off FTP file name globbing
+option --no-passive-ftp
+#: disable the "passive" transfer mode
+option --preserve-permissions
+#: preserve remote file permissions
+option --retr-symlinks
+#: when recursing, get linked-to files (not dir)
+option --ftps-implicit
+#: use implicit FTPS (default port is 990)
+option --ftps-resume-ssl
+#: resume the SSL/TLS session started in the control...
+option --ftps-clear-data-connection
+#: cipher the control channel only; all the data will be in...
+option --ftps-fallback-to-ftp
+#: fall back to FTP if FTPS is not supported in the target...
+option --warc-file <value>
+#: save request/response data to a .warc.gz file
+option --warc-header <value>
+#: insert STRING into the warcinfo record
+option --warc-max-size <value>
+#: set maximum size of WARC files to NUMBER
+option --warc-cdx
+#: write CDX index files
+option --warc-dedup <value>
+#: do not store records listed in this CDX file
+option --no-warc-compression
+#: do not compress WARC files with GZIP
+option --no-warc-digests
+#: do not calculate SHA1 digests
+option --no-warc-keep-log
+#: do not store the log file in a WARC record
+option --warc-tempdir <value>
+#: location for temporary files created by the WARC writer
+option -r --recursive
+#: specify recursive download
+option -l --level <value>
+#: maximum recursion depth (inf or 0 for infinite)
+option --delete-after
+#: delete files locally after downloading them
+option -k --convert-links
+#: make links in downloaded HTML or CSS point to local files
+option --convert-file-only
+#: convert the file part of the URLs only (usually known as...
+option --backups <value>
+#: before writing file X, rotate up to N backup files
+option -K --backup-converted
+#: before converting file X, back up as X.orig
+option -m --mirror
+#: shortcut for -N -r -l inf --no-remove-listing
+option -p --page-requisites
+#: get all images, etc. needed to display HTML page
+option --strict-comments
+#: turn on strict (SGML) handling of HTML comments
+option -A --accept <value>
+#: comma-separated list of accepted extensions
+option -R --reject <value>
+#: comma-separated list of rejected extensions
+option --accept-regex <value>
+#: regex matching accepted URLs
+option --reject-regex <value>
+#: regex matching rejected URLs
+option --regex-type posix
+#: regex type (posix)
+option -D --domains <value>
+#: comma-separated list of accepted domains
+option --exclude-domains <value>
+#: comma-separated list of rejected domains
+option --follow-ftp
+#: follow FTP links from HTML documents
+option --follow-tags <value>
+#: comma-separated list of followed HTML tags
+option --ignore-tags <value>
+#: comma-separated list of ignored HTML tags
+option -H --span-hosts
+#: go to foreign hosts when recursive
+option -L --relative
+#: follow relative links only
+option -I --include-directories <value>
+#: list of allowed directories
+option --trust-server-names
+#: use the name specified by the redirection URL's last...
+option -X --exclude-directories <value>
+#: list of excluded directories

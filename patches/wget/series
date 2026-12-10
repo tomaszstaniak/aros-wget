@@ -3,3 +3,4 @@
 0003-No-fork-process-groups-or-alarm-signals-on-AROS.patch
 0004-Configuration-files-and-home-directory-on-AROS.patch
 0005-OpenSSL-on-AROS-system-CA-bundle-no-build-time-paths.patch
+0006-Progress-bar-on-AROS-width-of-the-console-window-Lim.patch

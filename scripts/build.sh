@@ -24,6 +24,19 @@ R=$CT_ROOT S=$R/work/wget B=$R/build/$ABI-$ARCH
 mkdir -p "$B"
 # Paths of this machine must not end up in the program.
 PMAP="-ffile-prefix-map=$R=/wget -ffile-prefix-map=$SDK=/sdk -ffile-prefix-map=$TC=/toolchain"
+# Limpet SDK (optional): its two source files are built for the target; with
+# them the program asks the console whether it is a Limpet window and shows
+# the state of the download in its title.
+LIMPET_CPP= LIMPET_LIB=
+if [ -n "${CT_LIMPET_SDK-}" ]; then
+  PMAP="$PMAP -ffile-prefix-map=$CT_LIMPET_SDK=/limpet-sdk"
+  LIMPET_CPP="-DWITH_LIMPET -I$CT_LIMPET_SDK/include" LIMPET_LIB="$B/liblimpet.a"
+  for f in limpet_query limpet_format; do
+    "$TC/$ARCH-aros-$CCNAME" --sysroot="$SDK" -O2 -Wall $XCFLAGS $PMAP -I"$CT_LIMPET_SDK/include" \
+      -c "$CT_LIMPET_SDK/src/$f.c" -o "$B/$f.o"
+  done
+  rm -f "$LIMPET_LIB"; "$TC/$ARCH-aros-ar" rcs "$LIMPET_LIB" "$B/limpet_query.o" "$B/limpet_format.o"
+fi
 # posixc strptime() knows only numeric conversions (no %a, %b, %T), so the dates
 # of HTTP headers are not parsed: ac_cv_func_strptime=no builds gnulib's.
 # select() is a macro of <defines/bsdsocket.h> for WaitSelect(); gnulib's
@@ -35,6 +48,7 @@ if [ "$STEP" != make ]; then
     --prefix=/wget --sysconfdir=/wget/etc \
     CC="$TC/$ARCH-aros-$CCNAME --sysroot=$SDK" AR="$TC/$ARCH-aros-ar" RANLIB="$TC/$ARCH-aros-ranlib" \
     CFLAGS="-O2 -Wall -Werror=implicit-function-declaration $XCFLAGS $PMAP" \
+    CPPFLAGS="$LIMPET_CPP" \
     PKG_CONFIG=false \
     ac_cv_func_strptime=no \
     gl_cv_func_select_supports0=yes gl_cv_func_select_detects_ebadf=yes \
@@ -50,10 +64,11 @@ if [ "$STEP" != configure ]; then
   # generate it first and write this machine's paths as fixed names.
   make -C "$B/lib" -j8
   make -C "$B/src" version.c
-  sed -i.orig -e "s|$TC/||g" -e "s|$TC|/toolchain|g" -e "s|$SDK|/sdk|g" -e "s|$R|/wget|g" "$B/src/version.c"
+  sed -i.orig -e "s|$TC/||g" -e "s|$TC|/toolchain|g" -e "s|$SDK|/sdk|g" -e "s|$R|/wget|g" \
+    ${CT_LIMPET_SDK:+-e "s|$CT_LIMPET_SDK|/limpet-sdk|g"} "$B/src/version.c"
   rm -f "$B/src/version.c.orig"
-  make -C "$B" -j8
-  if strings "$B/src/wget" | grep -F -e "$TC" -e "$SDK" -e "$R" -e "$HOME"; then
+  make -C "$B" -j8 LIBS="$(sed -n 's/^LIBS = //p' "$B/src/Makefile") $LIMPET_LIB"
+  if strings "$B/src/wget" | grep -F -e "$TC" -e "$SDK" -e "$R" -e "$HOME" ${CT_LIMPET_SDK:+-e "$CT_LIMPET_SDK"}; then
     echo "host paths in the program" >&2; exit 1
   fi
   # collect-aros can exit 0 with unresolved symbols left; check ourselves.

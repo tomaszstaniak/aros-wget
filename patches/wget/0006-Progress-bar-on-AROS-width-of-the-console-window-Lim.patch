@@ -1,0 +1,212 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: tomaszstaniak <68373859+tomaszstaniak@users.noreply.github.com>
+Date: Thu, 10 Dec 2026 12:47:18 +0100
+Subject: [PATCH] Progress bar on AROS: width of the console window, Limpet
+ window title
+
+Title: Progress bar on AROS: width of the console window, Limpet window title
+Repository: wget
+Base-Commit: 6818efc20e748d028261025b7ab86e98da293972
+Author: Tomasz Staniak
+Date: 2026-12-10
+Requires: 0001
+Upstream-Status: local-only
+Scope: AROS x86_64 ABIv1 (mainline), Raspberry Pi AArch64 ABIv1, x86_64 ABIv11
+
+Problem:
+  AROS has no TIOCGWINSZ, so the bar was always drawn for 80 columns. In a
+  narrower Shell window every update of the bar wrapped and started a new
+  line; a wider window was not used. A changed window size was never seen
+  (no SIGWINCH).
+Solution:
+  The width comes from the console: ACTION_DISK_INFO gives the console unit
+  of CON: and of Limpet, whose last column is read. The width is read again
+  once a second while the bar is drawn. In a Limpet window (asked through
+  the Limpet SDK, optional at build time) the window title shows the
+  percentage and the file name during the download and is given back at the
+  end.
+Validation:
+  2026-12-10, a download over HTTPS with the bar in a Shell window of 68
+  columns and in Limpet 0.16.2, output redirected to a file: mainline
+  x86_64 nightly 20261208, Raspberry Pi nightly 20261207, ABIv11 (AROS One,
+  exec 51.8). One line per bar, title set and reset.
+Removal:
+  Permanent for AROS.
+---
+ src/progress.c | 69 ++++++++++++++++++++++++++++++++++++++++++++++++++
+ src/utils.c    | 55 +++++++++++++++++++++++++++++++++++++++-
+ 2 files changed, 123 insertions(+), 1 deletion(-)
+
+diff --git a/src/progress.c b/src/progress.c
+index 4ea30f4..4befa65 100644
+--- a/src/progress.c
++++ b/src/progress.c
+@@ -780,12 +780,75 @@ bar_update (void *progress, wgint howmuch, double dltime)
+   update_speed_ring (bp, howmuch, dltime);
+ }
+ 
++#ifdef __AROS__
++/* AROS has no signal for a changed window size: the console is asked again
++   once a second.  In a Limpet window the title shows the state of the
++   download, for a window that is not in front.  */
++# ifdef WITH_LIMPET
++#  include <proto/dos.h>
++#  include <limpet/limpet.h>
++# endif
++static double aros_last_width_check;
++static int aros_title = -1;     /* -1 not asked yet, 1 the window takes a title */
++static int aros_title_percent;
++
++static void
++aros_set_title (struct bar_progress *bp, bool done)
++{
++  char title[160];
++  int percent = -1;
++
++  if (aros_title < 0)
++    {
++      aros_title = 0;
++# ifdef WITH_LIMPET
++      {
++        LimpetPresentation p;
++
++        if (limpet_query_presentation (Output (), &p, NULL) == LIMPET_OK
++            && limpet_can_set_title (&p))
++          aros_title = 1;
++      }
++# endif
++      aros_title_percent = -2;
++    }
++  if (!aros_title)
++    return;
++
++  if (done)
++    {
++      /* an empty title gives the window its own back */
++      logputs (LOG_PROGRESS, "\033]2;\033\\");
++      aros_title_percent = -2;
++      return;
++    }
++  if (bp->total_length > 0)
++    percent = (int) (100.0 * (bp->initial_length + bp->count) / bp->total_length);
++  if (percent == aros_title_percent)
++    return;
++  aros_title_percent = percent;
++  if (percent >= 0)
++    snprintf (title, sizeof title, "\033]2;wget: %d%% %.100s\033\\", percent, bp->f_download);
++  else
++    snprintf (title, sizeof title, "\033]2;wget: %.100s\033\\", bp->f_download);
++  logputs (LOG_PROGRESS, title);
++}
++#endif
++
+ static void
+ bar_draw (void *progress)
+ {
+   bool force_screen_update = false;
+   struct bar_progress *bp = progress;
+ 
++#ifdef __AROS__
++  if (bp->dltime - aros_last_width_check >= 1.0 || bp->dltime < aros_last_width_check)
++    {
++      aros_last_width_check = bp->dltime;
++      received_sigwinch = 1;
++    }
++#endif
++
+   /* If SIGWINCH (the window size change signal) been received,
+      determine the new screen size and update the screen.  */
+   if (received_sigwinch)
+@@ -812,6 +875,9 @@ bar_draw (void *progress)
+   create_image (bp, bp->dltime, false);
+   display_image (bp->buffer);
+   bp->last_screen_update = bp->dltime;
++#ifdef __AROS__
++  aros_set_title (bp, false);
++#endif
+ }
+ 
+ static void
+@@ -826,6 +892,9 @@ bar_finish (void *progress, double dltime)
+ 
+   create_image (bp, dltime, true);
+   display_image (bp->buffer);
++#ifdef __AROS__
++  aros_set_title (bp, true);
++#endif
+ 
+   logputs (LOG_VERBOSE, "\n");
+   logputs (LOG_PROGRESS, "\n");
+diff --git a/src/utils.c b/src/utils.c
+index c8f0008..4334875 100644
+--- a/src/utils.c
++++ b/src/utils.c
+@@ -1980,6 +1980,50 @@ convert_to_bits (wgint num)
+ }
+ 
+ 
++#if defined __AROS__
++# include <proto/exec.h>
++# include <proto/dos.h>
++# include <exec/memory.h>
++# include <exec/io.h>
++# include <dos/dos.h>
++# include <dos/dosextens.h>
++# include <devices/conunit.h>
++
++/*
++ * The size of a console window in characters. CON: and Limpet both answer
++ * ACTION_DISK_INFO with their window and the request of their console unit,
++ * whose unit holds the last column and row. A console without a window (a
++ * serial line) answers -1 for the window and has no unit to read.
++ */
++static int
++aros_console_size (BPTR handle, int *columns, int *rows)
++{
++  struct FileHandle *fh = BADDR(handle);
++  struct InfoData *id;
++  int found = 0;
++
++  if (!fh || !fh->fh_Type || !IsInteractive(handle))
++    return 0;
++  if (!(id = AllocVec(sizeof(*id), MEMF_PUBLIC | MEMF_CLEAR)))
++    return 0;
++  if (DoPkt(fh->fh_Type, ACTION_DISK_INFO, (SIPTR) MKBADDR(id), 0, 0, 0, 0)
++    && (id->id_DiskType == AROS_MAKE_ID('C', 'O', 'N', 0) || id->id_DiskType == AROS_MAKE_ID('R', 'A', 'W', 0))
++    && id->id_VolumeNode != (BPTR) (SIPTR) -1 && id->id_InUse)
++  {
++    struct IOStdReq *io = (struct IOStdReq *) id->id_InUse;
++    struct ConUnit *unit = (struct ConUnit *) io->io_Unit;
++
++    if (unit && unit->cu_XMax >= 9 && unit->cu_XMax < 2000 && unit->cu_YMax >= 0) {
++      *columns = unit->cu_XMax + 1;
++      *rows = unit->cu_YMax + 1;
++      found = 1;
++    }
++  }
++  FreeVec(id);
++  return found;
++}
++#endif
++
+ /* Determine the width of the terminal we're running on.  If that's
+    not possible, return 0.  */
+ 
+@@ -1988,7 +2032,16 @@ determine_screen_width (void)
+ {
+   /* If there's a way to get the terminal size using POSIX
+      tcgetattr(), somebody please tell me.  */
+-#ifdef TIOCGWINSZ
++#if defined __AROS__
++  int columns, rows;
++
++  if (opt.lfilename != NULL && opt.show_progress != 1)
++    return 0;
++
++  if (aros_console_size (Output (), &columns, &rows))
++    return columns;
++  return 0;
++#elif defined TIOCGWINSZ
+   int fd;
+   struct winsize wsz;
+ 
